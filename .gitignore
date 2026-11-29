@@ -13,3 +13,6 @@
 *.key
 artifacts/
 Scala.intro/MessageAp
+
+# Public AWS CA trust bundle, not a private key.
+!certs/eu-west-2-bundle.pem

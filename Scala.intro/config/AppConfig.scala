@@ -6,7 +6,8 @@ case class AppConfig(
     appEnv: String = "local",
     awsRegion: Option[String] = None,
     queueUrl: Option[String] = None,
-    notesBucket: Option[String] = None
+    notesBucket: Option[String] = None,
+    database: Option[DatabaseConfig] = None
 )
 
 object AppConfig:
@@ -27,7 +28,8 @@ object AppConfig:
             bucket <- required("NOTES_BUCKET")
           yield AppConfig(displayName, host, mode, Some(region), Some(queueUrl), Some(bucket))
         case _ => Left("APP_ENV must be either local or aws")
-    yield config
+      database <- DatabaseConfig.fromEnv(env, required = mode == "aws")
+    yield config.copy(database = database)
 
   def load(): AppConfig = fromEnv(sys.env) match
     case Right(config) => config

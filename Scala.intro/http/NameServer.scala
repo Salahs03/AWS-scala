@@ -1,6 +1,7 @@
 package http
 
 import upickle.default.write
+import guestbook.{GuestbookStore, GuestbookEntry, UnavailableGuestbookStore}
 import config.AppConfig
 import metadata.ServerIdentity
 import queue.{MessageQueue, InMemoryMessageQueue}
@@ -10,7 +11,8 @@ class NameServer(
     config: AppConfig,
     identity: ServerIdentity = ServerIdentity("local", "local"),
     messageQueue: MessageQueue = new InMemoryMessageQueue,
-    notesStore: NotesStore = new InMemoryNotesStore
+    notesStore: NotesStore = new InMemoryNotesStore,
+    guestbook: GuestbookStore = UnavailableGuestbookStore
 ) extends cask.MainRoutes:
 
   private val appLogger =
@@ -208,6 +210,66 @@ class NameServer(
           note match
             case Some(value) => cask.Response(write(value), headers = Seq("Content-Type" -> "application/json"))
             case None => queueApiError(request, 404, "NOTE_NOT_FOUND", "Note not found")
+
+  private def entryResponse(entry: GuestbookEntry): GuestbookEntryResponse =
+    GuestbookEntryResponse(entry.id.toString, entry.name, entry.message, entry.createdAt.toString)
+
+  private def validationError(request: cask.Request, fields: Map[String, String]) =
+    cask.Response(write(GuestbookValidationResponse(GuestbookValidationError(
+      "VALIDATION_FAILED", "Please correct the highlighted fields",
+      request.exchange.getResponseHeaders.getFirst("X-Request-Id"), fields))),
+      statusCode = 400, headers = Seq("Content-Type" -> "application/json"))
+
+  private def databaseError(request: cask.Request) =
+    queueApiError(request, 500, "INTERNAL_ERROR", "Unable to access guestbook")
+
+  @cask.post("/api/guestbook")
+  def signGuestbook(request: cask.Request): cask.Response[String] =
+    scala.util.Try(ujson.read(request.text())).toOption match
+      case None => queueApiError(request, 400, "INVALID_JSON", "Request body must be valid JSON")
+      case Some(json) =>
+        def text(key: String) = json.objOpt.flatMap(_.get(key)).flatMap(_.strOpt).map(_.trim)
+        def valid(value: Option[String], max: Int) = value.exists(s =>
+          s.nonEmpty && s.codePointCount(0, s.length) <= max)
+        val name = text("name")
+        val message = text("message")
+        val errors = Map.newBuilder[String, String]
+        if !valid(name, 50) then errors += "name" -> "Use 1-50 characters"
+        if !valid(message, 500) then errors += "message" -> "Use 1-500 characters"
+        val fields = errors.result()
+        if fields.nonEmpty then validationError(request, fields)
+        else guestbook.sign(name.get, message.get) match
+          case Left(_) => databaseError(request)
+          case Right(entry) =>
+            appLogger.atInfo().addKeyValue("event", "guestbook_signed")
+              .addKeyValue("entryId", entry.id.toString)
+              .addKeyValue("nameLength", entry.name.codePointCount(0, entry.name.length))
+              .addKeyValue("messageLength", entry.message.codePointCount(0, entry.message.length))
+              .addKeyValue("requestId", request.exchange.getResponseHeaders.getFirst("X-Request-Id"))
+              .log("Guestbook entry saved")
+            cask.Response(write(entryResponse(entry)), statusCode = 201,
+              headers = Seq("Content-Type" -> "application/json", "Location" -> s"/api/guestbook/${entry.id}"))
+
+  @cask.get("/api/guestbook")
+  def listGuestbook(request: cask.Request, limit: String = "20"): cask.Response[String] =
+    val parsed = Option.when(limit.matches("[0-9]+"))(limit).flatMap(_.toIntOption).filter(n => n >= 1 && n <= 50)
+    parsed match
+      case None => validationError(request, Map("limit" -> "Use a whole number from 1 to 50"))
+      case Some(count) => guestbook.latest(count) match
+        case Left(_) => databaseError(request)
+        case Right(entries) => cask.Response(write(GuestbookEntriesResponse(entries.map(entryResponse))),
+          headers = Seq("Content-Type" -> "application/json"))
+
+  @cask.get("/api/guestbook/:id")
+  def readGuestbook(id: String, request: cask.Request): cask.Response[String] =
+    val parsed = Option.when(id.matches("[0-9]+"))(id).flatMap(_.toLongOption).filter(_ > 0)
+    parsed match
+      case None => queueApiError(request, 400, "INVALID_ENTRY_ID", "Entry ID must be a positive integer")
+      case Some(value) => guestbook.find(value) match
+        case Left(_) => databaseError(request)
+        case Right(None) => queueApiError(request, 404, "ENTRY_NOT_FOUND", "Guestbook entry not found")
+        case Right(Some(entry)) => cask.Response(write(entryResponse(entry)),
+          headers = Seq("Content-Type" -> "application/json"))
 
   @cask.get("/health")
   def health() =

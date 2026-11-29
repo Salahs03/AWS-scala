@@ -43,6 +43,19 @@
       <button id="get-note">Get note</button>
       <pre id="note-response" aria-live="polite"></pre>
     </section>
-    <script src="/app.js"></script>
+    <section aria-labelledby="guestbook-title">
+  <h2 id="guestbook-title">Guestbook</h2>
+  <label for="guestbook-name">Name</label>
+  <input id="guestbook-name" aria-describedby="guestbook-name-error">
+  <span id="guestbook-name-error" role="alert"></span>
+  <label for="guestbook-message">Message</label>
+  <textarea id="guestbook-message" aria-describedby="guestbook-message-error"></textarea>
+  <span id="guestbook-message-error" role="alert"></span>
+  <button id="sign-guestbook">Sign guestbook</button>
+  <button id="show-guestbook">Show entries</button>
+  <p id="guestbook-status" role="status"></p>
+  <ul id="guestbook-entries"></ul>
+</section>
+<script src="/app.js"></script>
   </body>
 </html>

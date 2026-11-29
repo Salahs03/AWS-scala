@@ -132,3 +132,46 @@ async function noteRequest(method) {
 }
 saveNoteButton.addEventListener("click", () => noteRequest("PUT"));
 getNoteButton.addEventListener("click", () => noteRequest("GET"));
+
+// Guestbook text is rendered as text, never interpreted as HTML.
+const guestbookStatus = document.getElementById("guestbook-status");
+const guestbookEntries = document.getElementById("guestbook-entries");
+async function showGuestbook() {
+  const response = await fetch("/api/guestbook?limit=20");
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || "Unable to load guestbook");
+  guestbookEntries.replaceChildren();
+  for (const entry of data.entries) {
+    const item = document.createElement("li");
+    item.textContent = `${entry.name}: ${entry.message} (${entry.createdAt})`;
+    guestbookEntries.appendChild(item);
+  }
+  guestbookStatus.textContent = data.entries.length ? "Latest entries loaded." : "No entries yet.";
+}
+document.getElementById("show-guestbook").addEventListener("click", async () => {
+  try { await showGuestbook(); }
+  catch (error) { guestbookStatus.textContent = error.message; }
+});
+document.getElementById("sign-guestbook").addEventListener("click", async (event) => {
+  event.target.disabled = true;
+  for (const field of ["name", "message"]) document.getElementById(`guestbook-${field}-error`).textContent = "";
+  try {
+    const response = await fetch("/api/guestbook", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: document.getElementById("guestbook-name").value,
+        message: document.getElementById("guestbook-message").value })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      for (const field of ["name", "message"]) {
+        document.getElementById(`guestbook-${field}-error`).textContent = data.error?.fields?.[field] || "";
+      }
+      throw new Error(data.error?.message || "Unable to sign guestbook");
+    }
+    document.getElementById("guestbook-message").value = "";
+    guestbookStatus.textContent = "Entry saved.";
+    try { await showGuestbook(); }
+    catch (_) { guestbookStatus.textContent = "Entry saved. Refresh the entries to see it."; }
+  } catch (error) { guestbookStatus.textContent = error.message; }
+  finally { event.target.disabled = false; }
+});

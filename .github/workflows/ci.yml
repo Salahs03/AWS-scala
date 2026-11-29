@@ -12,12 +12,32 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+          MARIADB_DATABASE: guestbook
+          MARIADB_USER: guestbook
+          MARIADB_PASSWORD: ci-disposable-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=3s --health-timeout=3s --health-retries=30
     steps:
       - uses: actions/checkout@v4
       - uses: VirtusLab/scala-cli-setup@v1
         with:
           scala-cli-version: 1.17.1
-      - name: Test and build JAR
+      - name: Test and build JAR (including real MariaDB)
+        env:
+          RUN_DB_TESTS: "true"
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_NAME: guestbook
+          DB_USER: guestbook
+          DB_PASSWORD: ci-disposable-only
         run: bash scripts/check.sh
       - name: Build Linux container
         run: docker build --platform linux/amd64 -t salah-app:local .

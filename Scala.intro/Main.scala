@@ -6,10 +6,15 @@
 //> using dep "net.logstash.logback:logstash-logback-encoder:9.0"
 //> using dep "software.amazon.awssdk:sqs:2.57.5"
 //> using dep "software.amazon.awssdk:s3:2.57.5"
+//> using dep "org.mariadb.jdbc:mariadb-java-client:4.0.0"
+//> using dep "com.zaxxer:HikariCP:7.1.0"
+//> using dep "org.flywaydb:flyway-core:13.13.0"
+//> using dep "org.flywaydb:flyway-mysql:13.13.0"
 //> using resourceDir "resources"
 //> using test.dep "org.scalameta::munit:1.0.4"
 
 import config.AppConfig
+import guestbook.{JdbcGuestbookStore, UnavailableGuestbookStore}
 import http.NameServer
 import metadata.ServerMetadata
 import notes.{InMemoryNotesStore, NotesStore, S3NotesStore}
@@ -31,7 +36,7 @@ object Main:
       app.foreach(_.executionContext.shutdown())
       clients.reverseIterator.foreach { client =>
         try client.close()
-        catch case scala.util.control.NonFatal(_) => logger.warn("AWS client cleanup failed")
+        catch case scala.util.control.NonFatal(_) => logger.warn("Resource cleanup failed")
       }
 
     try
@@ -48,7 +53,12 @@ object Main:
       else (new InMemoryMessageQueue, new InMemoryNotesStore)
 
       val (queue, notes) = stores
-      val routes = new NameServer(config, ServerMetadata.resolve(sys.env), queue, notes)
+      val guestbook = config.database.map { db =>
+        val store = JdbcGuestbookStore.open(db)
+        clients += store
+        store
+      }.getOrElse(UnavailableGuestbookStore)
+      val routes = new NameServer(config, ServerMetadata.resolve(sys.env), queue, notes, guestbook)
       app = Some(routes)
       val server = new ServerRuntime(routes.defaultHandler, config.host, routes.port, () => cleanup())
       server.start()

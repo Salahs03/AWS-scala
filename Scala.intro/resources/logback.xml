@@ -3,6 +3,9 @@
     <encoder class="net.logstash.logback.encoder.LogstashEncoder"/>
   </appender>
 
+  <logger name="org.mariadb.jdbc" level="OFF"/>
+  <logger name="com.zaxxer.hikari" level="OFF"/>
+  <logger name="org.flywaydb" level="OFF"/>
   <root level="INFO">
     <appender-ref ref="TERMINAL"/>
   </root>

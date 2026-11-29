@@ -27,3 +27,8 @@ case class MessageReceivedResponse(
     text: String,
     sentAt: String
 ) derives ReadWriter
+
+case class GuestbookEntryResponse(id: String, name: String, message: String, createdAt: String) derives ReadWriter
+case class GuestbookEntriesResponse(entries: Seq[GuestbookEntryResponse]) derives ReadWriter
+case class GuestbookValidationError(code: String, message: String, requestId: String, fields: Map[String, String]) derives ReadWriter
+case class GuestbookValidationResponse(error: GuestbookValidationError) derives ReadWriter

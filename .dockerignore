@@ -1,3 +1,5 @@
 **
 !app.jar
 !Dockerfile
+!certs/
+!certs/eu-west-2-bundle.pem

@@ -1,0 +1,19 @@
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: guestbook
+      MARIADB_USER: guestbook
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in your shell}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - guestbook-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+volumes:
+  guestbook-data:
